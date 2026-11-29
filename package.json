@@ -1,0 +1,62 @@
+{
+  "name": "casecue-prototype",
+  "productName": "CaseCue",
+  "version": "0.1.0",
+  "description": "Voice-first case intake copilot for Indian helpline caseworkers",
+  "author": "CaseCue",
+  "private": true,
+  "main": "electron/main.js",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "desktop:run": "electron .",
+    "desktop:build": "next build && electron-builder --win dir",
+    "desktop:portable": "next build && electron-builder --win portable"
+  },
+  "build": {
+    "appId": "org.casecue.desktop",
+    "productName": "CaseCue",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "out/**/*",
+      "electron/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "icon": "electron/icon.png",
+      "target": [
+        "portable"
+      ],
+      "artifactName": "CaseCue-${version}-win-${arch}.exe"
+    }
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "clsx": "^2.1.1",
+    "framer-motion": "^12.4.7",
+    "jspdf": "^2.5.2",
+    "lucide-react": "^0.475.0",
+    "next": "^15.2.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "sarvamai": "^1.1.23",
+    "tailwind-merge": "^3.0.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.14",
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "tailwindcss": "^4.0.14",
+    "typescript": "^5.8.2"
+  }
+}

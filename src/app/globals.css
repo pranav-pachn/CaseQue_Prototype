@@ -1,0 +1,158 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  --bg-shell: #f6f4ee;
+  --bg-sheet: #ffffff;
+  --bg-canvas: #faf9f6;
+  --bg-card: #ffffff;
+  --bg-subtle: #f3f0e8;
+  --bg-active-pill: #eae6dc;
+  --border-hairline: #ece9e2;
+  --border-sheet: #eae7df;
+  --border-strong: #d8d3c8;
+
+  --text-primary: #1a1a1a;
+  --text-secondary: #6b6b6b;
+  --text-tertiary: #8f8b82;
+
+  --accent-green: #0f5c4d;
+  --accent-green-soft: #e8f3f0;
+  --accent-lavender: #5b469e;
+  --accent-lavender-bg: #f1eefb;
+  --accent-amber: #8a5200;
+  --accent-amber-bg: #f6e3c3;
+  --accent-amber-soft: #fcf3e3;
+  --accent-red: #b42318;
+  --accent-red-bg: #fdebeb;
+}
+
+:root[data-theme="dark"] {
+  --bg-shell: #141414;
+  --bg-sheet: #1d1d1d;
+  --bg-canvas: #191919;
+  --bg-card: #232323;
+  --bg-subtle: #282828;
+  --bg-active-pill: #2c2c2c;
+  --border-hairline: #2e2e2e;
+  --border-sheet: #2b2b2b;
+  --border-strong: #3d3d3d;
+
+  --text-primary: #f3f2ee;
+  --text-secondary: #a1a09a;
+  --text-tertiary: #7c7b75;
+
+  --accent-green: #48b89f;
+  --accent-green-soft: rgba(15, 92, 77, 0.28);
+  --accent-lavender: #b9a7ff;
+  --accent-lavender-bg: rgba(91, 70, 158, 0.28);
+  --accent-amber: #f5b74c;
+  --accent-amber-bg: rgba(183, 121, 31, 0.26);
+  --accent-amber-soft: rgba(183, 121, 31, 0.16);
+  --accent-red: #f28b82;
+  --accent-red-bg: rgba(180, 35, 24, 0.22);
+}
+
+@layer base {
+  * {
+    border-color: var(--border-hairline);
+  }
+
+  html,
+  body {
+    background-color: var(--bg-shell);
+    color: var(--text-primary);
+    font-family: var(--font-figtree), var(--font-devanagari), var(--font-telugu), var(--font-tamil), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--accent-lavender-bg);
+    color: var(--text-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-green);
+    outline-offset: 2px;
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-garamond), Georgia, serif;
+  letter-spacing: -0.02em;
+}
+
+.font-mono-code {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+.font-indic {
+  font-family: var(--font-figtree), var(--font-devanagari), var(--font-telugu), var(--font-tamil), sans-serif;
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.unclear-word {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: #b7791f;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+  background-color: rgba(246, 227, 195, 0.45);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+:root[data-theme="dark"] .unclear-word {
+  text-decoration-color: #f5b74c;
+  background-color: rgba(245, 183, 76, 0.2);
+}
+
+/* Custom subtle scrollbars matching Wispr Flow warm palette */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #dcd7cc;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #c5bfb2;
+}
+
+:root[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #3a3a3a;
+}
+:root[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: #4e4e4e;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
