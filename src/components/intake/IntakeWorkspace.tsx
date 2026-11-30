@@ -1,497 +1,816 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
-  AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Check,
-  CheckCircle2,
   Edit3,
   FileCheck2,
+  Loader2,
   Lock,
-  Radio,
-  RefreshCw,
-  ShieldCheck,
+  Sparkles,
   Unlock,
+  X,
 } from "lucide-react";
 import {
-  CaseRecord,
-  CompletenessSummary,
-  ConflictRecord,
   FieldKey,
-  FollowupQuestion,
-  LanguageCode,
-} from "@/core/types";
-import { buildCalmCopilotStatus } from "@/core/analysis";
-import { resolveSpeechConfig } from "@/lib/stt/adapter";
-import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
-import { TranscriptPanel } from "@/components/transcript/TranscriptPanel";
-import { CaseCardPanel } from "@/components/case-card/CaseCardPanel";
-import { FloatingMicBar } from "@/components/intake/FloatingMicBar";
-import { LiveDemoGuide } from "@/components/intake/LiveDemoGuide";
+  computeCompleteness,
+  deriveWorkflowState,
+  detectConflicts,
+  generatePrioritizedFollowups,
+  hasActiveReopen,
+} from "@/core";
+import {
+  CaseDetailDto,
+  INTAKE_LANGUAGE_OPTIONS,
+  IntakeLanguage,
+  SegmentLanguageCode,
+  SpeakerRole,
+} from "@/types/intake";
+import {
+  AnalyzeCaseResponseDto,
+  PollBatchTranscriptionResponseDto,
+  TranscribeAudioRequestPayload,
+  TranscribeAudioResponseDto,
+} from "@/lib/api/intake-client";
+import { CaseDetailsTab } from "@/components/intake/CaseDetailsTab";
+import { ConsentGate } from "@/components/intake/ConsentGate";
+import {
+  ExportPanel,
+  PrintableCaseReport,
+} from "@/components/intake/ExportPanel";
+import { IntakeContextSidebar } from "@/components/intake/IntakeContextSidebar";
+import { ManualTranscriptPanel } from "@/components/intake/ManualTranscriptPanel";
+import { ReviewApprovalTab } from "@/components/intake/ReviewApprovalTab";
+import { FeedbackState, StatusBanner } from "@/components/shared/StatusBanner";
+import { WorkflowStatusBadge } from "@/components/shared/WorkflowStatusBadge";
+
+type WorkspaceTab = "intake" | "details" | "review";
 
 interface IntakeWorkspaceProps {
-  caseRecord: CaseRecord;
-  completeness: CompletenessSummary;
-  followups: FollowupQuestion[];
-  sidebarCollapsed?: boolean;
-  liveDemoActive?: boolean;
-  liveDemoStep?: number;
-  liveDemoAutoPlay?: boolean;
-  demoStreaming?: boolean;
-  demoInterimText?: string;
-  demoAudioLevels?: number[];
-  onToggleDemoAutoPlay?: () => void;
-  onNextDemoStep?: () => void;
-  onRestartDemo?: () => void;
-  onExitDemo?: () => void;
-  onBackToQueue: () => void;
-  onUpdateTitle: (title: string) => void;
-  onToggleConsent: (consented: boolean) => void;
-  onChangeLanguage: (language: LanguageCode) => void;
+  caseRecord: CaseDetailDto;
+  onUpdateCase: (payload: {
+    title?: string;
+    language?: IntakeLanguage;
+    consented?: boolean;
+  }) => Promise<void>;
   onAddSegment: (payload: {
-    speaker: "caller" | "caseworker";
+    speaker: SpeakerRole;
+    languageCode: SegmentLanguageCode;
     text: string;
-    englishTranslation?: string;
+    originalText?: string;
     confidence?: number;
-    unclearTokens?: string[];
-    languageCode?: "hi-IN" | "te-IN" | "ta-IN" | "en-IN";
-    languageLabel?: string;
-  }) => void;
-  onEditSegment: (segmentId: string, newText: string) => void;
-  onReanalyze: () => void;
-  onSimulateNextLine: () => void;
-  onSimulateNoisyLine: () => void;
-  onMarkFollowupAsked: (q: FollowupQuestion) => void;
-  onEditFact: (
-    fieldKey: FieldKey,
-    factId: string | null,
-    newValue: string
-  ) => void;
-  onVerifyFact: (factId: string, basis: string) => void;
-  onResolveConflict: (
-    conflict: ConflictRecord,
-    chosenFactId: string | null,
-    resolvedValue: string,
-    reason: string
-  ) => void;
-  onOpenApproval: () => void;
-  onReopenCase: () => void;
-  onOpenExport: () => void;
-  onOpenMicTest: () => void;
+    sourceType?: "manual" | "stt" | "seed";
+  }) => Promise<void>;
+  onTranscribeAudio: (
+    payload: TranscribeAudioRequestPayload
+  ) => Promise<TranscribeAudioResponseDto>;
+  onPollBatchJob?: (
+    jobId: string,
+    params: {
+      speaker: SpeakerRole;
+      mode: "transcribe" | "codemix";
+      previewOnly?: boolean;
+    }
+  ) => Promise<PollBatchTranscriptionResponseDto>;
+  onAnalyzeCase: () => Promise<AnalyzeCaseResponseDto["analysis"]>;
+  onEditFact: (payload: {
+    factId: string;
+    fieldKey?: FieldKey;
+    displayValue: string;
+  }) => Promise<void>;
+  onVerifyFact: (payload: { factId: string; basis: string }) => Promise<void>;
+  onResolveConflict: (payload: {
+    conflictId: string;
+    chosenFactId?: string | null;
+    resolvedValue: string;
+    reason: string;
+  }) => Promise<void>;
+  onApproveCase: (payload: {
+    approverName: string;
+    confirmed: true;
+    overrideReason?: string;
+  }) => Promise<void>;
+  onReopenCase: () => Promise<void>;
+  onExportCase: (format?: "json" | "pdf") => Promise<Record<string, unknown>>;
+  onUpdateSegment: (segmentId: string, text: string) => Promise<void>;
+  onDeleteSegment: (segmentId: string) => Promise<void>;
 }
 
 export function IntakeWorkspace({
   caseRecord,
-  completeness,
-  followups,
-  sidebarCollapsed = false,
-  liveDemoActive = false,
-  liveDemoStep = 0,
-  liveDemoAutoPlay = false,
-  demoStreaming = false,
-  demoInterimText = "",
-  demoAudioLevels,
-  onToggleDemoAutoPlay,
-  onNextDemoStep,
-  onRestartDemo,
-  onExitDemo,
-  onBackToQueue,
-  onUpdateTitle,
-  onToggleConsent,
-  onChangeLanguage,
+  onUpdateCase,
   onAddSegment,
-  onEditSegment,
-  onReanalyze,
-  onSimulateNextLine,
-  onSimulateNoisyLine,
-  onMarkFollowupAsked,
+  onTranscribeAudio,
+  onPollBatchJob,
+  onAnalyzeCase,
   onEditFact,
   onVerifyFact,
   onResolveConflict,
-  onOpenApproval,
+  onApproveCase,
   onReopenCase,
-  onOpenExport,
-  onOpenMicTest,
+  onExportCase,
+  onUpdateSegment,
+  onDeleteSegment,
 }: IntakeWorkspaceProps) {
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("intake");
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(caseRecord.title);
+  const [metaStatus, setMetaStatus] = useState<FeedbackState>({ kind: "idle" });
+  const [consentSaving, setConsentSaving] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisBanner, setAnalysisBanner] = useState<FeedbackState>({
+    kind: "idle",
+  });
   const [highlightedSegmentId, setHighlightedSegmentId] = useState<
     string | null
   >(null);
-  const [noiseAlert, setNoiseAlert] = useState(false);
-  const [editingTitle, setEditingTitle] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(caseRecord.title);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const [activeFollowup, setActiveFollowup] = useState<{
+    label: string;
+    question: string;
+  } | null>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const voiceRecorderRef = useRef<HTMLDivElement | null>(null);
+
+  const isReadOnly = caseRecord.status === "approved";
+
+  // Safely honor ?tab=intake|details|review on initial load without page reload
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const param = new URLSearchParams(window.location.search).get("tab");
+    if (param === "details" || param === "review" || param === "intake") {
+      setActiveTab(param);
+    }
+  }, []);
+
+  const switchTab = useCallback((nextTab: WorkspaceTab) => {
+    setActiveTab(nextTab);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (nextTab === "intake") {
+        url.searchParams.delete("tab");
+      } else {
+        url.searchParams.set("tab", nextTab);
+      }
+      window.history.replaceState(null, "", url.pathname + url.search);
+    }
+  }, []);
+
+  const conflicts = useMemo(
+    () => detectConflicts(caseRecord.facts),
+    [caseRecord.facts]
+  );
+  const completeness = useMemo(
+    () => computeCompleteness(caseRecord.facts, conflicts),
+    [caseRecord.facts, conflicts]
+  );
+  const followups = useMemo(
+    () => generatePrioritizedFollowups(completeness, conflicts),
+    [completeness, conflicts]
+  );
+  const workflow = useMemo(() => {
+    const activeFacts = caseRecord.facts.filter((f) => f.active);
+    const wasReopened = hasActiveReopen(
+      caseRecord.status,
+      caseRecord.auditEvents
+    );
+    return deriveWorkflowState({
+      status: caseRecord.status,
+      consented: caseRecord.consented,
+      approvedAt: caseRecord.approvedAt,
+      segmentCount: caseRecord.segments.length,
+      factCount: activeFacts.length,
+      completeness,
+      conflicts,
+      activeFacts,
+      wasReopened,
+    });
+  }, [caseRecord, completeness, conflicts]);
+
+  const displayCaseTitle = useMemo(() => {
+    const workerName = caseRecord.facts
+      .find((f) => f.active && f.fieldKey === "worker_name")
+      ?.displayValue?.trim();
+    if (
+      workerName &&
+      (caseRecord.title.startsWith(`${workerName} —`) ||
+        caseRecord.title.startsWith(`${workerName} -`))
+    ) {
+      return workerName;
+    }
+    return caseRecord.title;
+  }, [caseRecord.facts, caseRecord.title]);
 
   useEffect(() => {
     setTitleDraft(caseRecord.title);
     setEditingTitle(false);
   }, [caseRecord.id, caseRecord.title]);
 
-  const isLocked = caseRecord.status === "approved";
+  const handleSaveTitle = async () => {
+    const trimmed = titleDraft.trim();
+    if (!trimmed) return;
+    if (trimmed === caseRecord.title) {
+      setEditingTitle(false);
+      return;
+    }
 
-  const handleFinalSpeech = useCallback(
-    (payload: {
-      text: string;
-      englishTranslation?: string;
-      confidence: number;
-      languageCode: "hi-IN" | "te-IN" | "ta-IN" | "en-IN";
-      languageLabel: string;
-    }) => {
-      setNoiseAlert(payload.confidence < 0.6);
-      onAddSegment({
-        speaker: "caller",
-        text: payload.text,
-        englishTranslation: payload.englishTranslation,
-        confidence: payload.confidence,
-        languageCode: payload.languageCode,
-        languageLabel: payload.languageLabel,
+    setMetaStatus({ kind: "loading", message: "Saving case title..." });
+    try {
+      await onUpdateCase({ title: trimmed });
+      setEditingTitle(false);
+      setMetaStatus({ kind: "success", message: "Case title updated." });
+    } catch (error) {
+      setMetaStatus({
+        kind: "error",
+        message:
+          error instanceof Error ? error.message : "Failed to save case title.",
       });
-    },
-    [onAddSegment]
-  );
-
-  const handleNoiseOrSilence = useCallback(() => {
-    setNoiseAlert(true);
-  }, []);
-
-  const speech = useSpeechRecognition({
-    language: caseRecord.language,
-    consentGranted: caseRecord.consent.consented && !isLocked,
-    onFinalSegment: handleFinalSpeech,
-    onNoiseOrSilence: handleNoiseOrSilence,
-  });
-
-  // Auto-clear noise alert after 6 seconds
-  useEffect(() => {
-    if (!noiseAlert) return;
-    const t = setTimeout(() => setNoiseAlert(false), 6000);
-    return () => clearTimeout(t);
-  }, [noiseAlert]);
-
-  // Hold Space shortcut (only when not typing inside an input/textarea)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat) return;
-      const tag = (document.activeElement?.tagName || "").toUpperCase();
-      if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        tag === "BUTTON"
-      ) {
-        return;
-      }
-      if (!caseRecord.consent.consented || isLocked) return;
-      e.preventDefault();
-      speech.toggle();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [caseRecord.consent.consented, isLocked, speech]);
-
-  const hasLowConfSegment = caseRecord.segments.some((s) => s.confidence < 0.6);
-  const statusMsg = buildCalmCopilotStatus(
-    caseRecord,
-    completeness,
-    speech.isListening || demoStreaming,
-    noiseAlert || (hasLowConfSegment && caseRecord.segments[caseRecord.segments.length - 1]?.confidence < 0.6)
-  );
-
-  const toneStyles: Record<typeof statusMsg.tone, string> = {
-    calm: "border-[#ECE9E2] bg-[#FAF9F6] text-[#4A463F] dark:border-[#2E2E2E] dark:bg-[#232323] dark:text-[#D5D4CE]",
-    listening: "border-[#B8DCD2] bg-[#E8F3F0] text-[#0F5C4D] dark:border-[#2E5D50] dark:bg-[#16312A] dark:text-[#66CEB7]",
-    warning: "border-[#E9C98E] bg-[#FCF7EC] text-[#8A5200] dark:border-[#5C441E] dark:bg-[#2C2214] dark:text-[#F5B74C]",
-    conflict: "border-[#F3C5C2] bg-[#FDEBEB] text-[#96281E] dark:border-[#5C2926] dark:bg-[#321B1A] dark:text-[#F28B82]",
-    success: "border-[#B8DCD2] bg-[#E8F3F0] text-[#0F5C4D] dark:border-[#2E5D50] dark:bg-[#16312A] dark:text-[#66CEB7]",
+    }
   };
 
+  const handleChangeLanguage = async (language: IntakeLanguage) => {
+    setMetaStatus({ kind: "loading", message: "Updating intake language..." });
+    try {
+      await onUpdateCase({ language });
+      setMetaStatus({ kind: "success", message: "Intake language updated." });
+    } catch (error) {
+      setMetaStatus({
+        kind: "error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Failed to update intake language.",
+      });
+    }
+  };
+
+  const handleToggleConsent = async (nextConsented: boolean) => {
+    setConsentSaving(true);
+    setConsentError(null);
+    try {
+      await onUpdateCase({ consented: nextConsented });
+    } catch (error) {
+      setConsentError(
+        error instanceof Error ? error.message : "Failed to save consent state."
+      );
+    } finally {
+      setConsentSaving(false);
+    }
+  };
+
+  const handleAnalyze = async () => {
+    if (analyzing || isReadOnly || !caseRecord.consented) return;
+    setAnalyzing(true);
+    setAnalysisBanner({
+      kind: "loading",
+      message: "Extracting and grounding structured facts...",
+    });
+    try {
+      const info = await onAnalyzeCase();
+      const modeLabel = info.fallbackUsed
+        ? `Fallback (${info.provider})`
+        : `${info.provider} (${info.model})`;
+      const reasonSuffix = info.fallbackReason ? ` — ${info.fallbackReason}` : "";
+      setAnalysisBanner({
+        kind: "success",
+        message: `${modeLabel}: +${info.addedCount} facts extracted, ${info.conflictCount} conflicts detected${reasonSuffix}`,
+      });
+    } catch (error) {
+      setAnalysisBanner({
+        kind: "error",
+        message:
+          error instanceof Error ? error.message : "Fact extraction failed.",
+      });
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const handleReopen = async () => {
+    if (!isReadOnly || reopening) return;
+    setReopening(true);
+    setMetaStatus({ kind: "loading", message: "Reopening approved case..." });
+    try {
+      await onReopenCase();
+      setMetaStatus({
+        kind: "success",
+        message:
+          "Case reopened for editing. Re-approval is required before export.",
+      });
+    } catch (error) {
+      setMetaStatus({
+        kind: "error",
+        message:
+          error instanceof Error ? error.message : "Failed to reopen case.",
+      });
+    } finally {
+      setReopening(false);
+    }
+  };
+
+  const handleSaveAndAnalyzeSegment = async (payload: {
+    speaker: SpeakerRole;
+    languageCode: SegmentLanguageCode;
+    text: string;
+    originalText?: string;
+    confidence?: number;
+    sourceType?: "manual" | "stt" | "seed";
+  }) => {
+    await onAddSegment(payload);
+    await handleAnalyze();
+  };
+
+  const handleFocusVoiceForFollowup = (followup: {
+    label: string;
+    question: string;
+  }) => {
+    setActiveFollowup(followup);
+    switchTab("intake");
+    requestAnimationFrame(() => {
+      const voiceEl = voiceRecorderRef.current;
+      if (voiceEl) {
+        voiceEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        const recordBtn = voiceEl.querySelector<HTMLButtonElement>(
+          "button[data-record-trigger='true']"
+        );
+        if (recordBtn && !recordBtn.disabled) {
+          recordBtn.focus({ preventScroll: true });
+          return;
+        }
+      }
+      const composerEl = composerInputRef.current;
+      if (composerEl) {
+        composerEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        composerEl.focus();
+      }
+    });
+  };
+
+  const handleJumpToSegment = (segmentId: string) => {
+    switchTab("intake");
+    setHighlightedSegmentId(segmentId);
+    requestAnimationFrame(() => {
+      document
+        .getElementById(`segment-${segmentId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  };
+
+  const handleOpenDetails = (scrollToConflicts = false) => {
+    switchTab("details");
+    if (scrollToConflicts) {
+      requestAnimationFrame(() => {
+        document
+          .getElementById("conflicts-section")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  };
+
+  const unresolvedConflictCount = conflicts.filter((c) => !c.resolved).length;
+  const extractIsPrimary =
+    !isReadOnly &&
+    activeTab === "intake" &&
+    workflow.workflowStatus === "Intake in progress";
+
   return (
-    <div className="flex h-full flex-col">
-      {/* Top Case Header + Consent Gate */}
-      <header className="border-b border-[#ECE9E2] bg-white px-5 py-3.5 dark:border-[#2B2B2B] dark:bg-[#1D1D1D] sm:px-7">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={onBackToQueue}
-              aria-label="Back to case queue"
-              className="rounded-full border border-[#ECE9E2] bg-[#FAF9F6] p-1.5 text-[#6B6B6B] transition-colors duration-150 hover:bg-[#EAE6DC] hover:text-[#1A1A1A] dark:border-[#333333] dark:bg-[#252525] dark:text-[#A1A09A] dark:hover:bg-[#303030] dark:hover:text-[#F3F2EE]"
+    <div className="flex flex-col">
+      {/* Simplified Case Header + Workflow Tabs */}
+      <header className="no-print border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-5 pt-4 sm:px-7">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <Link
+              href="/"
+              aria-label="Back to work queue"
+              title="Back to Casework"
+              className="mt-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-recessed)] p-1.5 text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
             >
               <ArrowLeft className="h-4 w-4" />
-            </button>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="tabular-nums text-[12px] font-semibold text-[#6B6B6B] dark:text-[#A1A09A]">
-                  {caseRecord.caseNumber}
-                </span>
-                {isLocked ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F3F0] px-2.5 py-0.5 text-[11px] font-medium text-[#0F5C4D] dark:bg-[#16312A] dark:text-[#66CEB7]">
-                    <Lock className="h-3 w-3" />
-                    Approved (Read-only)
-                  </span>
-                ) : (
-                  <span className="rounded-full bg-[#F1EEFB] px-2.5 py-0.5 text-[11px] font-medium text-[#5B469E] dark:bg-[#2A233E] dark:text-[#B9A7FF]">
-                    {caseRecord.status === "reviewing" ? "Reviewing" : "Draft"}
-                  </span>
-                )}
-                <span className="rounded-full bg-[#F3F0E8] px-2 py-0.5 text-[11px] text-[#6B6B6B] dark:bg-[#282828] dark:text-[#A1A09A]">
-                  AI-off · Rule mode
-                </span>
-              </div>
-              {editingTitle && !isLocked ? (
-                <div className="mt-1 flex items-center gap-1.5">
+            </Link>
+
+            <div className="min-w-0 flex-1">
+              {editingTitle && !isReadOnly ? (
+                <div className="flex items-center gap-1.5">
                   <input
                     type="text"
                     autoFocus
                     value={titleDraft}
+                    disabled={metaStatus.kind === "loading"}
                     onChange={(e) => setTitleDraft(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && titleDraft.trim()) {
-                        onUpdateTitle(titleDraft.trim());
-                        setEditingTitle(false);
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleSaveTitle();
                       } else if (e.key === "Escape") {
                         setTitleDraft(caseRecord.title);
                         setEditingTitle(false);
                       }
                     }}
-                    className="w-64 rounded-lg border border-[#0F5C4D] bg-white px-2 py-0.5 text-[15px] font-semibold text-[#1A1A1A] focus:outline-none dark:bg-[#232323] dark:text-[#F3F2EE] sm:w-80"
+                    className="w-64 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-surface)] px-2.5 py-1 text-[16px] font-semibold text-[var(--text-primary)] focus:outline-none sm:w-96"
                   />
                   <button
                     type="button"
+                    disabled={metaStatus.kind === "loading" || !titleDraft.trim()}
+                    onClick={() => void handleSaveTitle()}
+                    aria-label="Save case title"
+                    className="rounded-md bg-[var(--accent-primary)] p-1.5 text-white disabled:opacity-50"
+                  >
+                    {metaStatus.kind === "loading" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Check className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={metaStatus.kind === "loading"}
                     onClick={() => {
-                      if (titleDraft.trim()) onUpdateTitle(titleDraft.trim());
+                      setTitleDraft(caseRecord.title);
                       setEditingTitle(false);
                     }}
-                    className="rounded-lg bg-[#0F5C4D] p-1 text-white"
-                    aria-label="Save case title"
+                    aria-label="Cancel rename"
+                    className="rounded-md border border-[var(--border-default)] p-1.5 text-[var(--text-secondary)]"
                   >
-                    <Check className="h-3.5 w-3.5" />
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
               ) : (
-                <div className="mt-0.5 flex items-center gap-1.5">
-                  <h1 className="truncate text-[16px] font-semibold text-[#1A1A1A] dark:text-[#F3F2EE]">
-                    {caseRecord.title}
+                <div className="flex items-center gap-2">
+                  <h1 className="type-case-name truncate text-[var(--text-primary)]">
+                    {displayCaseTitle}
                   </h1>
-                  {!isLocked && (
+                  {!isReadOnly && (
                     <button
                       type="button"
                       onClick={() => setEditingTitle(true)}
                       aria-label="Rename case"
-                      className="rounded p-1 text-[#8F8B82] hover:bg-[#F3F0E8] hover:text-[#1A1A1A] dark:hover:bg-[#2C2C2C] dark:hover:text-[#F3F2EE]"
+                      className="rounded p-1 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
                     >
-                      <Edit3 className="h-3 w-3" />
+                      <Edit3 className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
               )}
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Language Switcher */}
-            <select
-              aria-label="Intake language"
-              value={caseRecord.language}
-              disabled={isLocked}
-              onChange={(e) => onChangeLanguage(e.target.value as LanguageCode)}
-              className="rounded-full border border-[#ECE9E2] bg-[#FAF9F6] px-3 py-1.5 text-[12.5px] font-medium text-[#1A1A1A] focus:border-[#0F5C4D] focus:outline-none disabled:opacity-60 dark:border-[#343434] dark:bg-[#252525] dark:text-[#F3F2EE]"
-            >
-              <option value="auto">Auto / Mixed</option>
-              <option value="te-en">Telugu + English</option>
-              <option value="hi-en">Hindi + English</option>
-              <option value="ta-en">Tamil + English</option>
-              <option value="en">English (IN)</option>
-            </select>
-
-            {!isLocked && (
-              <button
-                type="button"
-                onClick={onReanalyze}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#ECE9E2] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#1A1A1A] transition-colors duration-150 hover:bg-[#FAF9F6] dark:border-[#343434] dark:bg-[#252525] dark:text-[#F3F2EE] dark:hover:bg-[#2D2D2D]"
-                title="Re-run deterministic extraction on transcript"
-              >
-                <RefreshCw className="h-3.5 w-3.5 text-[#6B6B6B] dark:text-[#A1A09A]" />
-                Extract
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onOpenExport}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#ECE9E2] bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-[#1A1A1A] transition-colors duration-150 hover:bg-[#FAF9F6] dark:border-[#343434] dark:bg-[#252525] dark:text-[#F3F2EE] dark:hover:bg-[#2D2D2D]"
-            >
-              <FileCheck2 className="h-3.5 w-3.5 text-[#6B6B6B] dark:text-[#A1A09A]" />
-              Export
-            </button>
-
-            {isLocked ? (
-              <button
-                type="button"
-                onClick={onReopenCase}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#DCD7CC] bg-[#FAF9F6] px-4 py-1.5 text-[12.5px] font-medium text-[#1A1A1A] hover:bg-[#EAE6DC] dark:border-[#343434] dark:bg-[#252525] dark:text-[#F3F2EE] dark:hover:bg-[#303030]"
-              >
-                <Unlock className="h-3.5 w-3.5" />
-                Reopen
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenApproval}
-                className={`inline-flex items-center gap-1.5 rounded-full bg-[#1A1A1A] px-4 py-1.5 text-[12.5px] font-medium text-white shadow-xs transition-all duration-150 hover:opacity-90 dark:bg-[#F3F2EE] dark:text-[#141414] ${
-                  liveDemoActive && liveDemoStep === 5
-                    ? "ring-2 ring-[#0F5C4D] ring-offset-2 dark:ring-[#48B89F] dark:ring-offset-[#1D1D1D]"
-                    : ""
-                }`}
-              >
-                <ShieldCheck className="h-3.5 w-3.5 text-[#8CD4C2] dark:text-[#0F5C4D]" />
-                Approve
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Consent Gate & Calm Copilot Feedback Strip */}
-        <div className="mt-3 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-          {/* Consent Toggle (Wispr Flow switch styling) */}
-          <div
-            className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2 transition-all duration-150 ${
-              caseRecord.consent.consented
-                ? "border-[#DCE7E3] bg-[#E8F3F0]/55 dark:border-[#2E5D50] dark:bg-[#16312A]/80"
-                : "border-[#E9C98E] bg-[#FCF7EC] dark:border-[#5C441E] dark:bg-[#2C2214]"
-            } ${
-              liveDemoActive && liveDemoStep === 0 && !caseRecord.consent.consented
-                ? "ring-2 ring-[#0F5C4D] ring-offset-1 dark:ring-[#48B89F] dark:ring-offset-[#1D1D1D]"
-                : ""
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              {caseRecord.consent.consented ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0F5C4D] dark:text-[#48B89F]" />
-              ) : (
-                <AlertTriangle className="h-4 w-4 shrink-0 text-[#8A5200] dark:text-[#F5B74C]" />
-              )}
-              <div>
-                <span className="text-[12.5px] font-medium text-[#1A1A1A] dark:text-[#F3F2EE]">
-                  Caller has consented to recording
+              {/* Unified Metadata Row */}
+              <div className="type-meta mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[var(--text-secondary)]">
+                {workflow.complaintType && (
+                  <>
+                    <span className="font-medium text-[var(--text-primary)]">
+                      {workflow.complaintType}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
+                <span className="type-case-number text-[var(--text-muted)]">
+                  Case {caseRecord.caseNumber}
                 </span>
-                <span className="ml-2 hidden text-[11px] text-[#6B6B6B] dark:text-[#A1A09A] sm:inline">
-                  {caseRecord.consent.consented && caseRecord.consent.consentedAt
-                    ? `Logged at ${new Date(
-                        caseRecord.consent.consentedAt
-                      ).toLocaleTimeString("en-IN", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}`
-                    : "Mic stays disabled until toggled on"}
-                </span>
+                <span aria-hidden="true">·</span>
+                <span>Caseworker: {caseRecord.caseworkerName}</span>
+                <span aria-hidden="true">·</span>
+                {isReadOnly ? (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[12px] font-medium text-[var(--accent-primary)]">
+                    <Lock className="h-3 w-3" />
+                    Approved (Read-only)
+                  </span>
+                ) : (
+                  <WorkflowStatusBadge status={workflow.workflowStatus} />
+                )}
+                {caseRecord.consented && (
+                  <ConsentGate
+                    variant="compact"
+                    consented={caseRecord.consented}
+                    consentedAt={caseRecord.consentedAt}
+                    disclosureVersion={caseRecord.disclosureVersion}
+                    readOnly={isReadOnly}
+                    saving={consentSaving}
+                    error={consentError}
+                    onToggleConsent={handleToggleConsent}
+                  />
+                )}
               </div>
             </div>
+          </div>
+
+          {/* Context-Driven Header Actions */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2 xl:flex-nowrap">
+            <select
+              aria-label="Primary intake language"
+              value={caseRecord.language}
+              disabled={isReadOnly || metaStatus.kind === "loading"}
+              onChange={(e) =>
+                void handleChangeLanguage(e.target.value as IntakeLanguage)
+              }
+              className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-recessed)] px-3 py-1.5 text-[13.5px] font-medium text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-60"
+            >
+              {INTAKE_LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+
+            {isReadOnly ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setExportOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-1.5 text-[14px] font-medium text-white transition-colors duration-150 hover:bg-[var(--accent-primary-hover)]"
+                >
+                  <FileCheck2 className="h-3.5 w-3.5" />
+                  Export
+                </button>
+                <button
+                  type="button"
+                  disabled={reopening}
+                  onClick={() => void handleReopen()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-[14px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-subtle)] disabled:opacity-50"
+                >
+                  {reopening ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Unlock className="h-3.5 w-3.5" />
+                  )}
+                  {reopening ? "Reopening..." : "Reopen"}
+                </button>
+              </>
+            ) : (
+              <>
+                {activeTab !== "review" && (
+                  <button
+                    type="button"
+                    disabled={
+                      analyzing ||
+                      !caseRecord.consented ||
+                      caseRecord.segments.length === 0
+                    }
+                    onClick={() => void handleAnalyze()}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[14px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
+                      extractIsPrimary
+                        ? "bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-primary-hover)]"
+                        : "border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                    }`}
+                  >
+                    {analyzing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles
+                        className={`h-3.5 w-3.5 ${
+                          extractIsPrimary
+                            ? "text-white"
+                            : "text-[var(--accent-primary)]"
+                        }`}
+                      />
+                    )}
+                    {analyzing ? "Extracting..." : "Extract Facts"}
+                  </button>
+                )}
+
+                {activeTab === "details" && workflow.isReadyForReview && (
+                  <button
+                    type="button"
+                    onClick={() => switchTab("review")}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-1.5 text-[14px] font-medium text-white transition-colors duration-150 hover:bg-[var(--accent-primary-hover)]"
+                  >
+                    Review & Approve
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {(metaStatus.kind !== "idle" || analysisBanner.kind !== "idle") && (
+          <div className="mt-3 space-y-2">
+            <StatusBanner
+              status={metaStatus}
+              onDismiss={() => setMetaStatus({ kind: "idle" })}
+            />
+            <StatusBanner
+              status={analysisBanner}
+              onDismiss={() => setAnalysisBanner({ kind: "idle" })}
+            />
+          </div>
+        )}
+
+        {/* Primary 3-Tab Workflow Navigation: Intake -> Case Details -> Review & Approval */}
+        <nav
+          aria-label="Case workspace sections"
+          className="mt-4 -mb-px flex items-center gap-1 overflow-x-auto"
+        >
+          <div role="tablist" aria-label="Workspace views" className="flex gap-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "intake"}
+              onClick={() => switchTab("intake")}
+              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-[14px] font-medium transition-colors duration-150 ${
+                activeTab === "intake"
+                  ? "border-[var(--accent-primary)] text-[var(--accent-primary)]"
+                  : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <span>Intake</span>
+              <span className="tabular-nums text-[12px] text-[var(--text-muted)]">
+                {caseRecord.segments.length}
+              </span>
+            </button>
 
             <button
               type="button"
-              role="switch"
-              aria-checked={caseRecord.consent.consented}
-              disabled={isLocked}
-              onClick={() => onToggleConsent(!caseRecord.consent.consented)}
-              className={`relative h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors duration-150 disabled:opacity-60 ${
-                caseRecord.consent.consented ? "bg-[#0F5C4D]" : "bg-[#C9C4B8] dark:bg-[#464646]"
+              role="tab"
+              aria-selected={activeTab === "details"}
+              onClick={() => switchTab("details")}
+              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-[14px] font-medium transition-colors duration-150 ${
+                activeTab === "details"
+                  ? "border-[var(--accent-primary)] text-[var(--accent-primary)]"
+                  : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
+              <span>Case Details</span>
+              {unresolvedConflictCount > 0 ? (
+                <span className="tabular-nums text-[12px] font-semibold text-[var(--status-conflict)]">
+                  {unresolvedConflictCount}{" "}
+                  {unresolvedConflictCount === 1 ? "conflict" : "conflicts"}
+                </span>
+              ) : (
+                <span className="tabular-nums text-[12px] text-[var(--text-muted)]">
+                  {completeness.requiredComplete}/{completeness.requiredTotal}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "review"}
+              onClick={() => switchTab("review")}
+              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-[14px] font-medium transition-colors duration-150 ${
+                activeTab === "review"
+                  ? "border-[var(--accent-primary)] text-[var(--accent-primary)]"
+                  : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <span>Review & Approval</span>
               <span
-                className={`block h-5 w-5 rounded-full bg-white shadow-xs transition-transform duration-150 ${
-                  caseRecord.consent.consented ? "translate-x-5" : "translate-x-0"
+                className={`text-[12px] ${
+                  isReadOnly
+                    ? "font-medium text-[var(--accent-primary)]"
+                    : workflow.isReadyForReview
+                    ? "font-medium text-[var(--accent-primary)]"
+                    : "text-[var(--text-muted)]"
                 }`}
-              />
+              >
+                {isReadOnly
+                  ? "Approved"
+                  : workflow.isReadyForReview
+                  ? "Ready"
+                  : "Pending"}
+              </span>
             </button>
           </div>
-
-          {/* Calm Non-Judgmental Copilot Message */}
-          <div
-            className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-[12.5px] font-medium transition-colors duration-150 ${
-              toneStyles[statusMsg.tone]
-            }`}
-          >
-            {statusMsg.tone === "listening" && (
-              <Radio className="h-3.5 w-3.5 shrink-0 animate-pulse" />
-            )}
-            <span>{statusMsg.text}</span>
-          </div>
-        </div>
+        </nav>
       </header>
 
-      {liveDemoActive &&
-        onToggleDemoAutoPlay &&
-        onNextDemoStep &&
-        onRestartDemo &&
-        onExitDemo && (
-          <LiveDemoGuide
-            currentStep={liveDemoStep}
-            isAutoPlaying={liveDemoAutoPlay}
-            isStreamingLine={demoStreaming}
-            onToggleAutoPlay={onToggleDemoAutoPlay}
-            onNextStep={onNextDemoStep}
-            onRestart={onRestartDemo}
-            onExit={onExitDemo}
+      {/* Unconsented Banner (Persists across tabs until caller verbal consent is recorded) */}
+      {!caseRecord.consented && (
+        <div className="no-print border-b border-[var(--border-default)] bg-[var(--bg-canvas)] px-5 py-3.5 sm:px-7">
+          <ConsentGate
+            variant="banner"
+            consented={caseRecord.consented}
+            consentedAt={caseRecord.consentedAt}
+            disclosureVersion={caseRecord.disclosureVersion}
+            readOnly={isReadOnly}
+            saving={consentSaving}
+            error={consentError}
+            onToggleConsent={handleToggleConsent}
           />
-        )}
+        </div>
+      )}
 
-      {/* Main Split Workspace: Transcript (Left) + Case Card (Right) */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden bg-[#FAF9F6] p-4 pb-24 dark:bg-[#181818] sm:p-6 sm:pb-20 lg:grid-cols-12">
-        <div className="min-h-[380px] lg:col-span-5 lg:h-full lg:overflow-hidden">
-          <TranscriptPanel
-            caseRecord={caseRecord}
+      {/* TAB 1: Intake (Conversation 65-70% + Contextual Sidebar 30-35%) */}
+      <div
+        role="tabpanel"
+        aria-label="Intake"
+        className={
+          activeTab === "intake"
+            ? "no-print grid flex-1 grid-cols-1 lg:grid-cols-12"
+            : "hidden"
+        }
+      >
+        <div className="flex flex-col lg:col-span-8">
+          <ManualTranscriptPanel
+            caseLanguage={caseRecord.language}
+            consented={caseRecord.consented}
+            readOnly={isReadOnly}
             highlightedSegmentId={highlightedSegmentId}
-            interimText={demoInterimText || speech.interimText}
-            onAddSegment={(p) => {
-              const cfg = resolveSpeechConfig(caseRecord.language);
-              onAddSegment({
-                ...p,
-                languageCode: cfg.browserLang,
-                languageLabel: cfg.languageLabel,
-              });
-            }}
-            onEditSegment={onEditSegment}
-            onSimulateNextLine={() => {
-              setNoiseAlert(false);
-              onSimulateNextLine();
-            }}
-            onSimulateNoisyLine={() => {
-              setNoiseAlert(true);
-              onSimulateNoisyLine();
-            }}
+            activeFollowup={activeFollowup}
+            onClearActiveFollowup={() => setActiveFollowup(null)}
+            segments={caseRecord.segments}
+            onAddSegment={onAddSegment}
+            onSaveAndAnalyzeSegment={handleSaveAndAnalyzeSegment}
+            onTranscribeAudio={onTranscribeAudio}
+            onPollBatchJob={onPollBatchJob}
+            onUpdateSegment={onUpdateSegment}
+            onDeleteSegment={onDeleteSegment}
+            composerInputRef={composerInputRef}
+            voiceRecorderRef={voiceRecorderRef}
           />
         </div>
 
-        <div className="min-h-[420px] lg:col-span-7 lg:h-full lg:overflow-hidden">
-          <CaseCardPanel
-            caseRecord={caseRecord}
+        <div className="border-t border-[var(--border-default)] bg-[var(--bg-recessed)]/40 lg:col-span-4 lg:border-t-0 lg:border-l">
+          <IntakeContextSidebar
+            caseLanguage={caseRecord.language}
+            consented={caseRecord.consented}
+            readOnly={isReadOnly}
+            facts={caseRecord.facts}
             completeness={completeness}
+            conflicts={conflicts}
             followups={followups}
-            onHighlightSegment={setHighlightedSegmentId}
-            onMarkFollowupAsked={onMarkFollowupAsked}
-            onEditFact={onEditFact}
-            onVerifyFact={onVerifyFact}
-            onResolveConflict={onResolveConflict}
+            isReadyForReview={workflow.isReadyForReview}
+            wasReopened={workflow.wasReopened}
+            onAskFollowup={onAddSegment}
+            onSaveFollowupAnswerAndAnalyze={handleSaveAndAnalyzeSegment}
+            onFocusVoiceForFollowup={handleFocusVoiceForFollowup}
+            onOpenDetails={handleOpenDetails}
+            onOpenReview={() => switchTab("review")}
           />
         </div>
       </div>
 
-      {/* Centered Floating Wispr Flow Mic Pill */}
-      <FloatingMicBar
-        isListening={speech.isListening || demoStreaming}
-        isProcessing={speech.isProcessing}
-        consentGranted={caseRecord.consent.consented}
-        isLocked={isLocked}
-        language={caseRecord.language}
-        audioLevels={
-          demoStreaming && demoAudioLevels ? demoAudioLevels : speech.audioLevels
+      {/* TAB 2: Case Details */}
+      <div
+        role="tabpanel"
+        aria-label="Case Details"
+        className={
+          activeTab === "details"
+            ? "no-print flex-1 bg-[var(--bg-recessed)]/35"
+            : "hidden"
         }
-        interimText={demoInterimText || speech.interimText}
-        statusText={speech.statusText}
-        errorMessage={speech.errorMessage}
-        sidebarCollapsed={sidebarCollapsed}
-        onToggleMic={speech.toggle}
-        onOpenMicTest={onOpenMicTest}
+      >
+        <CaseDetailsTab
+          readOnly={isReadOnly}
+          facts={caseRecord.facts}
+          completeness={completeness}
+          conflicts={conflicts}
+          auditEvents={caseRecord.auditEvents}
+          onJumpToSegment={handleJumpToSegment}
+          onEditFact={onEditFact}
+          onVerifyFact={onVerifyFact}
+          onResolveConflict={onResolveConflict}
+        />
+      </div>
+
+      {/* TAB 3: Review & Approval */}
+      <div
+        role="tabpanel"
+        aria-label="Review & Approval"
+        className={
+          activeTab === "review"
+            ? "no-print flex-1 bg-[var(--bg-recessed)]/35"
+            : "hidden"
+        }
+      >
+        <ReviewApprovalTab
+          caseRecord={caseRecord}
+          completeness={completeness}
+          conflicts={conflicts}
+          wasReopened={workflow.wasReopened}
+          reopening={reopening}
+          onOpenDetails={handleOpenDetails}
+          onOpenIntake={() => switchTab("intake")}
+          onOpenExport={() => setExportOpen(true)}
+          onReopenCase={handleReopen}
+          onApproveCase={async (payload) => {
+            await onApproveCase(payload);
+            setMetaStatus({
+              kind: "success",
+              message:
+                "Case approved and locked as read-only. Export is now enabled.",
+            });
+          }}
+        />
+      </div>
+
+      <ExportPanel
+        open={exportOpen}
+        caseRecord={caseRecord}
+        completeness={completeness}
+        conflicts={conflicts}
+        onClose={() => setExportOpen(false)}
+        onExportRecord={(format) => onExportCase(format)}
+      />
+
+      <PrintableCaseReport
+        caseRecord={caseRecord}
+        completeness={completeness}
+        conflicts={conflicts}
       />
     </div>
   );

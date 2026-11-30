@@ -1,27 +1,67 @@
-# CaseQue_Prototype
+# CaseCue
 
-Voice-first AI case intake copilot (`caseQue`) for Indian helpline operators, labour-rights caseworkers, and legal-aid staff.
+Voice-first case intake copilot for Indian helpline operators, labour-rights caseworkers, and legal-aid staff.
 
-## Highlights
-- **Wispr Flow-inspired UI** with `Figtree`, `EB Garamond`, `JetBrains Mono`, and `Noto Sans` (Devanagari, Telugu, Tamil) plus **Light / Dark / System** theme toggle.
-- **Consent Gate & Bilingual Transcripts:** Recording remains disabled until caller consent is toggled on; preserves original Indic scripts alongside English translations and dotted underlines on low-confidence (`< 0.6`) segments.
-- **Deterministic Case Card Engine:** Normalizes spoken Indian amounts (e.g., `"pandrah hazaar"` → `₹15,000`), preserves contradictions (`₹15,000` vs `₹12,000`) with linked source quotes, surfaces weighted + tier-level completeness, prioritizes up to 3 bilingual **Ask Next** prompts, and enforces human verification & approval before PDF/JSON export.
-- **Interactive Live Call Demo:** 6-step guided Telugu-English live call simulator with streaming captions and extraction highlights.
-- **Multi-Engine Speech & Translation:** Supports Offline Local Whisper (`@huggingface/transformers`), Sarvam AI (`saaras:v3`), Groq (`whisper-large-v3`), Gemini 2.5 Flash, and Browser Web Speech API.
-- **Web App & Windows Desktop App (`.exe`):** Runs as a static Next.js web app or packaged Electron desktop app.
+## Stack
 
-## Run Locally (Website)
+- Next.js App Router + TypeScript strict mode + Tailwind CSS
+- SQLite + Drizzle ORM (`better-sqlite3`)
+- Zod validation
+- Sarvam Saaras v4 STT (`POST https://api.sarvam.ai/speech-to-text`, `transcribe` & `codemix` modes, 25s UI recording cap)
+- Structured LLM extraction (`gemini-2.5-flash` / `gpt-4o-mini`) + mock provider + deterministic rule fallback
+- Deterministic domain intelligence (`src/core/`)
+- Vitest + Playwright
+- Docker + Docker Compose (`node:22-slim`)
+
+## Quick Start (Local, Works Without API Keys)
+
 ```bash
 npm install
-npm run dev -- -p 3001
+cp .env.example .env
+npm run db:seed
+npm run dev
 ```
-Open `http://localhost:3001` in Chrome or Edge.
 
-## Build Windows Desktop App
+Open `http://localhost:3000`.
+
+Optional server-side environment variables in `.env`:
+- `SARVAM_API_KEY`: Enables real Sarvam Saaras v4 server-side STT. Without it, the UI enters fallback mode and manual transcript entry remains available.
+- `GEMINI_API_KEY` or `OPENAI_API_KEY`: Enables real structured LLM extraction. Without them (or if the provider fails/times out), extraction falls back to the deterministic rule extractor.
+- `LLM_PROVIDER`: Optional override (`gemini`, `openai`, or `mock`).
+
+## Database & Migrations
+
+SQLite defaults to `./data/casecue.db` (configurable via `CASEQUE_DB_PATH`).
+
+- Generate Drizzle migrations from [schema.ts](src/db/schema.ts):
+  ```bash
+  npm run db:generate
+  ```
+- Push schema directly to SQLite:
+  ```bash
+  npm run db:push
+  ```
+- Seed the 3 synthetic demo cases (idempotent):
+  ```bash
+  npm run db:seed
+  ```
+
+## Docker (One-Command Startup)
+
 ```bash
-npm run desktop:build
+docker compose up --build
 ```
-Outputs the packaged desktop executable in `dist/win-unpacked/CaseCue.exe`.
 
-## Environment Variables
-Copy `.env.example` to `.env` and optionally set `SARVAM_API_KEY` or `GEMINI_API_KEY` (never commit `.env`).
+- Exposes `http://localhost:3000`
+- Persists SQLite data in the `casecue_data` Docker volume (`/app/data/casecue.db`)
+- Auto-seeds the 3 synthetic demo cases on boot (`CASEQUE_AUTO_SEED=true`)
+- Health check endpoint: `GET /api/health`
+
+## Verification Commands
+
+```bash
+npm run typecheck
+npm test
+npm run test:e2e
+npm run build
+```

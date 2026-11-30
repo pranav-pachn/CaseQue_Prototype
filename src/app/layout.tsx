@@ -1,62 +1,21 @@
 import type { Metadata } from "next";
-import {
-  Figtree,
-  EB_Garamond,
-  JetBrains_Mono,
-  Noto_Sans_Devanagari,
-  Noto_Sans_Telugu,
-  Noto_Sans_Tamil,
-} from "next/font/google";
+import "@fontsource/dm-sans/400.css";
+import "@fontsource/dm-sans/500.css";
+import "@fontsource/dm-sans/600.css";
+import "@fontsource/newsreader/400.css";
+import "@fontsource/newsreader/500.css";
+import "@fontsource/noto-sans-devanagari/400.css";
+import "@fontsource/noto-sans-devanagari/500.css";
+import "@fontsource/noto-sans-telugu/400.css";
+import "@fontsource/noto-sans-telugu/500.css";
+import "@fontsource/noto-sans-tamil/400.css";
+import "@fontsource/noto-sans-tamil/500.css";
 import "./globals.css";
 
-const figtree = Figtree({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
-  variable: "--font-figtree",
-  display: "swap",
-});
-
-const ebGaramond = EB_Garamond({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
-  variable: "--font-garamond",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono",
-  display: "swap",
-});
-
-const notoDevanagari = Noto_Sans_Devanagari({
-  subsets: ["devanagari"],
-  weight: ["400", "500", "600"],
-  variable: "--font-devanagari",
-  display: "swap",
-});
-
-const notoTelugu = Noto_Sans_Telugu({
-  subsets: ["telugu"],
-  weight: ["400", "500", "600"],
-  variable: "--font-telugu",
-  display: "swap",
-});
-
-const notoTamil = Noto_Sans_Tamil({
-  subsets: ["tamil"],
-  weight: ["400", "500", "600"],
-  variable: "--font-tamil",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
-  title: "CaseCue — Voice-First Case Intake Copilot",
+  title: "CaseCue — Casework & Intake Documentation",
   description:
-    "Calm, evidence-linked voice intake copilot for Indian helpline caseworkers, labour-rights NGOs, and legal-aid staff.",
+    "Human-centered multilingual voice and transcript intake workspace backed by local SQLite.",
 };
 
 export default function RootLayout({
@@ -65,10 +24,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${figtree.variable} ${ebGaramond.variable} ${jetbrainsMono.variable} ${notoDevanagari.variable} ${notoTelugu.variable} ${notoTamil.variable}`}
-    >
+    <html lang="en" data-theme="light" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var m=localStorage.getItem("casecue_theme_v1");var t=m==="dark"?"dark":m==="system"?(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="min-h-screen antialiased">{children}</body>
     </html>
   );

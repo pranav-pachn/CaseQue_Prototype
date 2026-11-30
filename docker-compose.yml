@@ -1,0 +1,27 @@
+services:
+  casecue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${CASEQUE_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      CASEQUE_DB_PATH: /app/data/casecue.db
+      CASEQUE_AUTO_SEED: ${CASEQUE_AUTO_SEED:-true}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - casecue_data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  casecue_data:
