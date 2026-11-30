@@ -3,102 +3,224 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  --bg-shell: #f6f4ee;
-  --bg-sheet: #ffffff;
-  --bg-canvas: #faf9f6;
-  --bg-card: #ffffff;
-  --bg-subtle: #f3f0e8;
-  --bg-active-pill: #eae6dc;
-  --border-hairline: #ece9e2;
-  --border-sheet: #eae7df;
-  --border-strong: #d8d3c8;
+  color-scheme: light;
 
-  --text-primary: #1a1a1a;
-  --text-secondary: #6b6b6b;
-  --text-tertiary: #8f8b82;
+  /* Self-hosted Fontsource font families */
+  --font-ui: "DM Sans", "Noto Sans Devanagari", "Noto Sans Telugu",
+    "Noto Sans Tamil", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Newsreader", Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas,
+    monospace;
 
-  --accent-green: #0f5c4d;
-  --accent-green-soft: #e8f3f0;
-  --accent-lavender: #5b469e;
-  --accent-lavender-bg: #f1eefb;
-  --accent-amber: #8a5200;
-  --accent-amber-bg: #f6e3c3;
-  --accent-amber-soft: #fcf3e3;
-  --accent-red: #b42318;
-  --accent-red-bg: #fdebeb;
+  /* Core warm editorial surfaces */
+  --bg-canvas: #f6f4ef;
+  --bg-surface: #ffffff;
+  --bg-recessed: #faf9f6;
+  --bg-subtle: #f0ede6;
+  --bg-secondary: #eae7e0;
+
+  /* Typography colors */
+  --text-primary: #292923;
+  --text-secondary: #5a5952;
+  --text-muted: #74736c;
+
+  /* Hairline & structural borders */
+  --border-subtle: #ebe8e0;
+  --border-default: #dddad2;
+  --border-strong: #c8c4ba;
+
+  /* Restrained semantic accents */
+  --accent-primary: #356b58;
+  --accent-primary-hover: #285442;
+  --accent-primary-soft: #ebf2ee;
+  --accent-primary-border: #c5dad0;
+
+  --status-warning: #9a6518;
+  --status-warning-soft: #faf3e6;
+  --status-warning-border: #e3cea7;
+
+  --status-conflict: #a94f3c;
+  --status-conflict-soft: #fbf0ed;
+  --status-conflict-border: #e6bfb6;
+
+  --status-info: #3a5670;
+  --status-info-soft: #edf2f6;
+  --status-info-border: #cad6e2;
+
+  --status-danger: #9f3a32;
+  --status-danger-soft: #fbefee;
+  --status-danger-border: #e4bdba;
 }
 
 :root[data-theme="dark"] {
-  --bg-shell: #141414;
-  --bg-sheet: #1d1d1d;
-  --bg-canvas: #191919;
-  --bg-card: #232323;
+  color-scheme: dark;
+
+  --bg-canvas: #141414;
+  --bg-surface: #1d1d1d;
+  --bg-recessed: #232323;
   --bg-subtle: #282828;
-  --bg-active-pill: #2c2c2c;
-  --border-hairline: #2e2e2e;
-  --border-sheet: #2b2b2b;
-  --border-strong: #3d3d3d;
+  --bg-secondary: #2c2c2c;
 
   --text-primary: #f3f2ee;
   --text-secondary: #a1a09a;
-  --text-tertiary: #7c7b75;
+  --text-muted: #7c7b75;
 
-  --accent-green: #48b89f;
-  --accent-green-soft: rgba(15, 92, 77, 0.28);
-  --accent-lavender: #b9a7ff;
-  --accent-lavender-bg: rgba(91, 70, 158, 0.28);
-  --accent-amber: #f5b74c;
-  --accent-amber-bg: rgba(183, 121, 31, 0.26);
-  --accent-amber-soft: rgba(183, 121, 31, 0.16);
-  --accent-red: #f28b82;
-  --accent-red-bg: rgba(180, 35, 24, 0.22);
+  --border-subtle: #2b2b2b;
+  --border-default: #343434;
+  --border-strong: #454545;
+
+  --accent-primary: #48b89f;
+  --accent-primary-hover: #62cbb4;
+  --accent-primary-soft: rgba(15, 92, 77, 0.28);
+  --accent-primary-border: #2e5d50;
+
+  --status-warning: #f5b74c;
+  --status-warning-soft: rgba(183, 121, 31, 0.16);
+  --status-warning-border: #4d3d21;
+
+  --status-conflict: #df826e;
+  --status-conflict-soft: rgba(180, 35, 24, 0.18);
+  --status-conflict-border: #553129;
+
+  --status-info: #8bb1d4;
+  --status-info-soft: #1a2430;
+  --status-info-border: #2c3e52;
+
+  --status-danger: #f28b82;
+  --status-danger-soft: rgba(180, 35, 24, 0.22);
+  --status-danger-border: #5a2b27;
 }
 
 @layer base {
   * {
-    border-color: var(--border-hairline);
+    border-color: var(--border-default);
   }
 
   html,
   body {
-    background-color: var(--bg-shell);
+    background-color: var(--bg-canvas);
     color: var(--text-primary);
-    font-family: var(--font-figtree), var(--font-devanagari), var(--font-telugu), var(--font-tamil), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: var(--font-ui);
+    font-size: 15px;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
 
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
   ::selection {
-    background-color: var(--accent-lavender-bg);
+    background-color: var(--accent-primary-soft);
     color: var(--text-primary);
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent-green);
+    outline: 2px solid var(--accent-primary);
     outline-offset: 2px;
   }
 }
 
-.font-editorial {
-  font-family: var(--font-garamond), Georgia, serif;
+/* Typography Scale Tokens */
+.font-editorial,
+.type-page-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.875rem, 2.2vw, 2.125rem);
+  font-weight: 500;
+  line-height: 1.15;
   letter-spacing: -0.02em;
 }
 
+.type-case-name {
+  font-family: var(--font-ui);
+  font-size: clamp(1.375rem, 1.75vw, 1.5rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.type-section-title {
+  font-family: var(--font-ui);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.type-body {
+  font-family: var(--font-ui);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.type-transcript {
+  font-family: var(--font-ui);
+  font-size: 1.0625rem;
+  font-weight: 400;
+  line-height: 1.7;
+}
+
+.type-translation {
+  font-family: var(--font-ui);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.type-field-value {
+  font-family: var(--font-ui);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.type-field-label {
+  font-family: var(--font-ui);
+  font-size: 0.84375rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.type-meta {
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.type-case-number {
+  font-family: var(--font-ui);
+  font-size: 0.78125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
 .font-mono-code {
-  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  font-family: var(--font-mono);
 }
 
 .font-indic {
-  font-family: var(--font-figtree), var(--font-devanagari), var(--font-telugu), var(--font-tamil), sans-serif;
+  font-family: var(--font-ui);
+  line-height: 1.7;
 }
 
-.app-drag {
-  -webkit-app-region: drag;
+.script-te {
+  font-family: "DM Sans", "Noto Sans Telugu", sans-serif;
 }
 
-.app-no-drag {
-  -webkit-app-region: no-drag;
+.script-hi {
+  font-family: "DM Sans", "Noto Sans Devanagari", sans-serif;
+}
+
+.script-ta {
+  font-family: "DM Sans", "Noto Sans Tamil", sans-serif;
 }
 
 .tabular-nums {
@@ -108,20 +230,15 @@
 .unclear-word {
   text-decoration-line: underline;
   text-decoration-style: dotted;
-  text-decoration-color: #b7791f;
+  text-decoration-color: var(--status-warning);
   text-underline-offset: 4px;
   text-decoration-thickness: 1.5px;
-  background-color: rgba(246, 227, 195, 0.45);
-  border-radius: 3px;
+  background-color: var(--status-warning-soft);
+  border-radius: 2px;
   padding: 0 2px;
 }
 
-:root[data-theme="dark"] .unclear-word {
-  text-decoration-color: #f5b74c;
-  background-color: rgba(245, 183, 76, 0.2);
-}
-
-/* Custom subtle scrollbars matching Wispr Flow warm palette */
+/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -130,24 +247,39 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #dcd7cc;
+  background: var(--border-strong);
   border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #c5bfb2;
-}
 
-:root[data-theme="dark"] ::-webkit-scrollbar-thumb {
-  background: #3a3a3a;
-}
-:root[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
-  background: #4e4e4e;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media print {
+  @page {
+    size: A4;
+    margin: 16mm 14mm 18mm 14mm;
+    @bottom-left {
+      content: "Confidential — CaseCue Worker Intake Record";
+      font-size: 8.5pt;
+      color: #6b685e;
+    }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-size: 8.5pt;
+      color: #6b685e;
+    }
+  }
   body {
     background: #ffffff !important;
-    color: #1a1a1a !important;
+    color: #1f1f1b !important;
   }
   .no-print {
     display: none !important;
@@ -155,4 +287,16 @@
   .print-only {
     display: block !important;
   }
+  thead {
+    display: table-header-group;
+  }
+  tr,
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
+.print-only {
+  display: none;
 }

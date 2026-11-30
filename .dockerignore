@@ -1,0 +1,14 @@
+node_modules
+.next
+.next-dev
+out
+dist
+data
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
+.git
+inspo
+CaseCue_Updated_Architecture_Blueprint.pdf

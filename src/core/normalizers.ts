@@ -1,112 +1,198 @@
-/**
- * Deterministic normalizers for Indian spoken currency, dates, and phone numbers
- * across Hindi, Telugu, Tamil, and English transliterated / native script utterances.
- */
+import { FieldKey } from "./fields";
 
-const SPOKEN_NUMBER_MAP: Array<[RegExp, number]> = [
-  [/\b(?:pandrah|pandhra|padhihenu|padhinainthu|fifteen)\s*(?:hazaar|hazar|vela|velu|aayiram|k)\b/i, 15000],
-  [/\b(?:baara|barah|pannendu|pannirendu|twelve)\s*(?:hazaar|hazar|vela|velu|aayiram|k)\b/i, 12000],
-  [/\b(?:das|padi|pathu|ten)\s*(?:hazaar|hazar|vela|velu|aayiram|k)\b/i, 10000],
-  [/\b(?:paanch|panch|ayidu|aidu|aindhu|five)\s*(?:hazaar|hazar|vela|velu|aayiram|k)\b/i, 5000],
-  [/\b(?:chaar|char|naalugu|naanku|four)\s*(?:hazaar|hazar|vela|velu|aayiram|k)\b/i, 4000],
-  [/\b(?:bees|iravai|irupathu|twenty)\s*(?:hazaar|hazar|vela|velu|aayiram|k)\b/i, 20000],
-  [/\b(?:chalis|nalabhai|naarpadhu|forty)\s*(?:hazaar|hazar|vela|velu|aayiram|k)\b/i, 40000],
-  [/\b(?:tees|muppai|muppathu|thirty)\s*(?:hazaar|hazar|vela|velu|aayiram|k)\b/i, 30000],
-  [/\b(?:ek|oka|oru|one)\s*(?:lakh|laksha)\b/i, 100000],
-];
+const SPOKEN_AMOUNT_MAP: Record<string, number> = {
+  "ek hazaar": 1000,
+  "do hazaar": 2000,
+  "teen hazaar": 3000,
+  "char hazaar": 4000,
+  "chaar hazaar": 4000,
+  "paanch hazaar": 5000,
+  "panch hazaar": 5000,
+  "cheh hazaar": 6000,
+  "saat hazaar": 7000,
+  "aath hazaar": 8000,
+  "nau hazaar": 9000,
+  "das hazaar": 10000,
+  "gyarah hazaar": 11000,
+  "barah hazaar": 12000,
+  "terah hazaar": 13000,
+  "chaudah hazaar": 14000,
+  "pandrah hazaar": 15000,
+  "solah hazaar": 16000,
+  "satrah hazaar": 17000,
+  "atharah hazaar": 18000,
+  "bees hazaar": 20000,
+  "pachees hazaar": 25000,
+  "tees hazaar": 30000,
+  "chalis hazaar": 40000,
+  "pachas hazaar": 50000,
+  "ek lakh": 100000,
+  "oka laksha": 100000,
+  "padi velu": 10000,
+  "padihenu velu": 15000,
+  "pannendu velu": 12000,
+  "iravai velu": 20000,
+};
 
-export function formatINR(amount: number): string {
-  return `₹${amount.toLocaleString("en-IN")}`;
-}
+const MONTH_MAP: Record<string, number> = {
+  jan: 1,
+  january: 1,
+  feb: 2,
+  february: 2,
+  mar: 3,
+  march: 3,
+  apr: 4,
+  april: 4,
+  may: 5,
+  jun: 6,
+  june: 6,
+  jul: 7,
+  july: 7,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  oct: 10,
+  october: 10,
+  nov: 11,
+  november: 11,
+  dec: 12,
+  december: 12,
+};
 
-export function extractSpokenOrNumericAmounts(text: string): Array<{
-  amount: number;
-  formatted: string;
-  rawMatch: string;
-}> {
-  const results: Array<{ amount: number; formatted: string; rawMatch: string }> = [];
-  const seen = new Set<string>();
+export function parseCurrencyAmount(raw: string): number | null {
+  const lower = raw.toLowerCase().trim();
 
-  // 1. Explicit numeric currency patterns: ₹15,000 | Rs. 12000 | 15k | 15000 rupees
-  const numericRegex =
-    /(?:₹|rs\.?|inr)\s*(\d[\d,]*)(?:\s*k)?|\b(\d{1,3}(?:,\d{2,3})+|\d{4,6})\b(?:\s*(?:rupees|rupaye|rupai|rs|\/-))?|\b(\d{1,3})\s*k\b/gi;
-  let match: RegExpExecArray | null;
-  while ((match = numericRegex.exec(text)) !== null) {
-    const raw = match[0];
-    // Skip 10-digit phone numbers
-    const digitsOnly = raw.replace(/[^\d]/g, "");
-    if (digitsOnly.length >= 10) continue;
-
-    let value = 0;
-    if (match[3]) {
-      value = parseInt(match[3], 10) * 1000;
-    } else {
-      const numStr = (match[1] || match[2] || "").replace(/,/g, "");
-      value = parseInt(numStr, 10);
-      if (raw.toLowerCase().includes("k") && value < 1000) {
-        value *= 1000;
-      }
-    }
-
-    if (value >= 500 && value <= 500000 && !seen.has(`${value}:${raw}`)) {
-      seen.add(`${value}:${raw}`);
-      results.push({
-        amount: value,
-        formatted: formatINR(value),
-        rawMatch: raw.trim(),
-      });
+  for (const [phrase, val] of Object.entries(SPOKEN_AMOUNT_MAP)) {
+    if (lower.includes(phrase)) {
+      return val;
     }
   }
 
-  // 2. Spoken Indic number words
-  for (const [pattern, val] of SPOKEN_NUMBER_MAP) {
-    const spokenMatch = pattern.exec(text);
-    if (spokenMatch && !seen.has(`${val}:${spokenMatch[0]}`)) {
-      seen.add(`${val}:${spokenMatch[0]}`);
-      results.push({
-        amount: val,
-        formatted: formatINR(val),
-        rawMatch: spokenMatch[0].trim(),
-      });
-    }
+  const kMatch = lower.match(/(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)\s*k\b/i);
+  if (kMatch) {
+    const num = Number(kMatch[1]);
+    return Number.isFinite(num) ? Math.round(num * 1000) : null;
   }
 
-  return results;
-}
-
-export function extractIndianPhoneNumbers(text: string): string[] {
-  const matches = text.match(/(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}/g) || [];
-  return Array.from(
-    new Set(matches.map((m) => m.replace(/[^\d]/g, "").slice(-10)))
-  );
-}
-
-export function normalizeDateMention(text: string): string | null {
-  const explicitDate = text.match(
-    /\b(\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*(?:\s+\d{4})?|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:,?\s*\d{4})?|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b/i
-  );
-  if (explicitDate) return explicitDate[0];
-
-  const relativeDuration = text.match(
-    /\b(\d+|two|three|four|five|six|teen|do|chaar|mudu|moodu|nalugu|moonu)\s+(?:months?|mahine|nela|nelalu|maasam|weeks?|hafte)\b/i
-  );
-  if (relativeDuration) return `Approx. ${relativeDuration[0]} ago`;
+  const numMatch = lower.match(/(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)/i);
+  if (numMatch) {
+    const cleaned = numMatch[1].replace(/,/g, "");
+    const num = Number(cleaned);
+    return Number.isFinite(num) && num >= 0 ? Math.round(num) : null;
+  }
 
   return null;
 }
 
-export function canonicalizeFactValue(fieldKey: string, displayValue: string): string {
-  const cleaned = displayValue.trim().toLowerCase();
+export function formatInrAmount(amount: number): string {
+  return `₹${amount.toLocaleString("en-IN")}`;
+}
+
+export function normalizeDateValue(raw: string): string {
+  const trimmed = raw.trim();
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) return trimmed;
+
+  const dmyTextMatch = trimmed.match(
+    /\b(\d{1,2})\s+([A-Za-z]+)(?:\s+(\d{4}))?\b/
+  );
+  if (dmyTextMatch) {
+    const day = Number(dmyTextMatch[1]);
+    const month = MONTH_MAP[dmyTextMatch[2].toLowerCase()];
+    const year = dmyTextMatch[3] ? Number(dmyTextMatch[3]) : null;
+    if (month && day >= 1 && day <= 31) {
+      const dd = String(day).padStart(2, "0");
+      const mm = String(month).padStart(2, "0");
+      return year ? `${year}-${mm}-${dd}` : `${mm}-${dd}`;
+    }
+  }
+
+  const slashMatch = trimmed.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\b/);
+  if (slashMatch) {
+    const day = Number(slashMatch[1]);
+    const month = Number(slashMatch[2]);
+    let year = Number(slashMatch[3]);
+    if (year < 100) year += 2000;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(
+        2,
+        "0"
+      )}`;
+    }
+  }
+
+  return trimmed.toLowerCase().replace(/\s+/g, " ");
+}
+
+export function normalizeWageFrequency(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (/(month|monthly|mahina|నెలకు|మాసం)/i.test(lower)) return "monthly";
+  if (/(week|weekly|hafta|వారం)/i.test(lower)) return "weekly";
+  if (/(day|daily|roz|దిన్|రోజు)/i.test(lower)) return "daily";
+  if (/(piece|per piece|contract|lump)/i.test(lower)) return "piece-rate";
+  return lower.trim().replace(/\s+/g, " ");
+}
+
+export function normalizePhoneNumber(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length >= 10) {
+    return digits.slice(-10);
+  }
+  return digits || raw.trim().toLowerCase();
+}
+
+export function canonicalizeFactValue(
+  fieldKey: FieldKey,
+  displayValue: string
+): string {
+  const trimmed = displayValue.trim();
+
   if (
     fieldKey === "promised_wage" ||
     fieldKey === "amount_received" ||
     fieldKey === "amount_owed"
   ) {
-    const digits = cleaned.replace(/[^\d]/g, "");
-    return digits || cleaned;
+    const amount = parseCurrencyAmount(trimmed);
+    if (amount !== null) {
+      return JSON.stringify({ amount, currency: "INR" });
+    }
   }
+
+  if (fieldKey === "wage_frequency") {
+    return JSON.stringify(normalizeWageFrequency(trimmed));
+  }
+
+  if (
+    fieldKey === "work_start_date" ||
+    fieldKey === "work_end_date" ||
+    fieldKey === "last_payment_date"
+  ) {
+    return JSON.stringify(normalizeDateValue(trimmed));
+  }
+
   if (fieldKey === "worker_contact" || fieldKey === "contractor_contact") {
-    return cleaned.replace(/[^\d]/g, "").slice(-10);
+    return JSON.stringify(normalizePhoneNumber(trimmed));
   }
-  return cleaned.replace(/\s+/g, " ");
+
+  return JSON.stringify(trimmed.toLowerCase().replace(/\s+/g, " "));
+}
+
+export function normalizeDisplayValue(
+  fieldKey: FieldKey,
+  rawDisplayValue: string
+): string {
+  const trimmed = rawDisplayValue.trim().replace(/\s+/g, " ");
+  if (
+    fieldKey === "promised_wage" ||
+    fieldKey === "amount_received" ||
+    fieldKey === "amount_owed"
+  ) {
+    const amount = parseCurrencyAmount(trimmed);
+    if (amount !== null && !trimmed.includes("₹")) {
+      return formatInrAmount(amount);
+    }
+  }
+  return trimmed;
 }

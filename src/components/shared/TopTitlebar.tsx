@@ -1,45 +1,26 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Bell,
-  Check,
-  Minus,
-  Monitor,
-  Moon,
-  PanelLeft,
-  ShieldCheck,
-  Square,
-  Sun,
-  UserCircle2,
-  X,
-} from "lucide-react";
+import { Check, Monitor, Moon, PanelLeft, Sun } from "lucide-react";
 import { ThemeMode } from "@/hooks/use-theme";
 
 interface TopTitlebarProps {
+  contextLabel?: string;
   sidebarCollapsed: boolean;
   themeMode: ThemeMode;
   onChangeTheme: (mode: ThemeMode) => void;
   onToggleSidebar: () => void;
-  onOpenAudit: () => void;
-  onOpenSettings: () => void;
 }
 
 export function TopTitlebar({
+  contextLabel = "Casework Queue",
   sidebarCollapsed,
   themeMode,
   onChangeTheme,
   onToggleSidebar,
-  onOpenAudit,
-  onOpenSettings,
 }: TopTitlebarProps) {
-  const [isDesktop, setIsDesktop] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setIsDesktop(Boolean(window.casecueDesktop?.isDesktop));
-  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -70,136 +51,79 @@ export function TopTitlebar({
   ];
 
   return (
-    <div className="no-print app-drag hidden h-10 shrink-0 items-center justify-between bg-[#F6F4EE] px-3.5 dark:bg-[#141414] lg:flex">
-      {/* Left side: Wispr Flow sidebar toggle + profile icon */}
-      <div className="app-no-drag flex items-center gap-1.5">
+    <header className="no-print sticky top-0 z-30 hidden h-10 shrink-0 items-center justify-between bg-[var(--bg-canvas)]/95 px-4 backdrop-blur-xs lg:flex">
+      <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={onToggleSidebar}
           title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-label="Toggle sidebar"
-          className="rounded-lg p-1.5 text-[#57544D] transition-colors duration-150 hover:bg-[#EAE6DC] hover:text-[#1A1A1A] dark:text-[#A1A09A] dark:hover:bg-[#2A2A2A] dark:hover:text-[#F3F2EE]"
+          className="rounded-md p-1.5 text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]"
         >
           <PanelLeft className="h-4 w-4" />
         </button>
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          title="Caseworker profile & mic setup"
-          aria-label="Caseworker profile"
-          className="rounded-lg p-1.5 text-[#57544D] transition-colors duration-150 hover:bg-[#EAE6DC] hover:text-[#1A1A1A] dark:text-[#A1A09A] dark:hover:bg-[#2A2A2A] dark:hover:text-[#F3F2EE]"
-        >
-          <UserCircle2 className="h-4 w-4" />
-        </button>
+
+        <span className="h-3.5 w-px bg-[var(--border-default)]" />
+
+        <span className="type-meta font-medium text-[var(--text-secondary)]">
+          {contextLabel}
+        </span>
       </div>
 
-      {/* Right side: Wispr Flow lavender pill + Theme Switcher + Bell + Windows controls */}
-      <div className="app-no-drag flex items-center gap-1.5">
+      <div className="relative" ref={menuRef}>
         <button
           type="button"
-          onClick={onOpenAudit}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#EFE7FF] px-3 py-1 text-[11.5px] font-medium text-[#5B469E] transition-colors duration-150 hover:bg-[#E5D9FF] dark:bg-[#5E35B1] dark:text-white dark:hover:bg-[#6D42C7]"
+          onClick={() => setMenuOpen((v) => !v)}
+          title={`Theme: ${themeMode}`}
+          aria-label="Change color theme"
+          aria-expanded={menuOpen}
+          className="inline-flex items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-[12px] font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-default)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
         >
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Deterministic · Local
-        </button>
-
-        {/* Wispr Flow Theme Toggle Dropdown (Light / Dark / System) */}
-        <div className="relative" ref={menuRef}>
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            title={`Theme: ${themeMode}`}
-            aria-label="Change color theme"
-            aria-expanded={menuOpen}
-            className="rounded-lg p-1.5 text-[#57544D] transition-colors duration-150 hover:bg-[#EAE6DC] hover:text-[#1A1A1A] dark:text-[#A1A09A] dark:hover:bg-[#2A2A2A] dark:hover:text-[#F3F2EE]"
-          >
-            {themeMode === "dark" ? (
-              <Moon className="h-3.5 w-3.5" />
-            ) : themeMode === "system" ? (
-              <Sun className="h-3.5 w-3.5" />
-            ) : (
-              <Sun className="h-3.5 w-3.5" />
-            )}
-          </button>
-
-          {menuOpen && (
-            <div
-              role="menu"
-              aria-label="Theme options"
-              className="absolute right-0 top-9 z-50 w-36 rounded-xl border border-[#ECE9E2] bg-white p-1 shadow-xl dark:border-[#343434] dark:bg-[#232323]"
-            >
-              {themeOptions.map((opt) => {
-                const selected = themeMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={selected}
-                    onClick={() => {
-                      onChangeTheme(opt.id);
-                      setMenuOpen(false);
-                    }}
-                    className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors duration-150 ${
-                      selected
-                        ? "bg-[#F3F0E8] text-[#1A1A1A] dark:bg-[#323232] dark:text-[#F3F2EE]"
-                        : "text-[#57544D] hover:bg-[#FAF9F6] hover:text-[#1A1A1A] dark:text-[#A1A09A] dark:hover:bg-[#2B2B2B] dark:hover:text-[#F3F2EE]"
-                    }`}
-                  >
-                    <span className="w-3.5 shrink-0">
-                      {selected && <Check className="h-3.5 w-3.5" />}
-                    </span>
-                    <span className="text-[#6B6B6B] dark:text-[#A1A09A]">
-                      {opt.icon}
-                    </span>
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+          {themeMode === "dark" ? (
+            <Moon className="h-3.5 w-3.5" />
+          ) : (
+            <Sun className="h-3.5 w-3.5" />
           )}
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenAudit}
-          title="Audit trail & export"
-          aria-label="Audit trail"
-          className="rounded-lg p-1.5 text-[#57544D] transition-colors duration-150 hover:bg-[#EAE6DC] hover:text-[#1A1A1A] dark:text-[#A1A09A] dark:hover:bg-[#2A2A2A] dark:hover:text-[#F3F2EE]"
-        >
-          <Bell className="h-3.5 w-3.5" />
+          <span className="capitalize">{themeMode}</span>
         </button>
 
-        {isDesktop && (
-          <div className="ml-1 flex items-center border-l border-[#E2DDD2] pl-1.5 dark:border-[#2E2E2E]">
-            <button
-              type="button"
-              onClick={() => window.casecueDesktop?.minimizeWindow?.()}
-              aria-label="Minimize window"
-              className="rounded-md p-1.5 text-[#57544D] transition-colors duration-150 hover:bg-[#EAE6DC] hover:text-[#1A1A1A] dark:text-[#A1A09A] dark:hover:bg-[#2A2A2A] dark:hover:text-[#F3F2EE]"
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => window.casecueDesktop?.maximizeWindow?.()}
-              aria-label="Maximize window"
-              className="rounded-md p-1.5 text-[#57544D] transition-colors duration-150 hover:bg-[#EAE6DC] hover:text-[#1A1A1A] dark:text-[#A1A09A] dark:hover:bg-[#2A2A2A] dark:hover:text-[#F3F2EE]"
-            >
-              <Square className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => window.casecueDesktop?.closeWindow?.()}
-              aria-label="Close window"
-              className="rounded-md p-1.5 text-[#57544D] transition-colors duration-150 hover:bg-[#FDEBEB] hover:text-[#B42318] dark:text-[#A1A09A] dark:hover:bg-[#3A1E1E] dark:hover:text-[#F28B82]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+        {menuOpen && (
+          <div
+            role="menu"
+            aria-label="Theme options"
+            className="absolute right-0 top-9 z-50 w-36 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-1 shadow-lg"
+          >
+            {themeOptions.map((opt) => {
+              const active = themeMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
+                  onClick={() => {
+                    onChangeTheme(opt.id);
+                    setMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[12.5px] transition-colors duration-150 ${
+                    active
+                      ? "bg-[var(--bg-secondary)] font-medium text-[var(--text-primary)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    {opt.icon}
+                    {opt.label}
+                  </span>
+                  {active && (
+                    <Check className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
-    </div>
+    </header>
   );
 }
